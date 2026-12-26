@@ -103,7 +103,13 @@ builder.prismaObject('TreasuryEntryLine', {
     memberId: t.exposeID('memberId', { nullable: true }),
     relationId: t.exposeID('relationId', { nullable: true, description: 'Relation it is for, instead of a member.' }),
     loan: t.exposeBoolean('loan', { description: 'Loan with the relation: money out lends (or repays), money in borrows (or is repaid).' }),
-    pointed: t.exposeBoolean('pointed', { description: 'Line of an actual entry: ticked off against a statement, apart from its entry.' }),
+    pointed: t.exposeBoolean('pointed', { description: 'Line of an actual entry or of a simple forecast: ticked off against a statement, apart from its entry.' }),
+    pointedOccurrences: t.field({
+      type: ['Date'],
+      description: 'Line of a repeated forecast: days of the rule of the occurrences in which its part is ticked off against a statement.',
+      select: { pointedOccurrences: { select: { day: true }, orderBy: { day: 'asc' } } },
+      resolve: (line) => line.pointedOccurrences.map((row) => row.day),
+    }),
     date: t.expose('date', { type: 'Date', nullable: true, description: 'Own day of the line (deferred debit card); none: the day of the entry.' }),
     categoryIds: t.idList(relationIds('categories', { description: 'Its categories, a set.', key: 'categoryId' })),
     contextId: t.exposeID('contextId', { nullable: true }),
@@ -224,9 +230,10 @@ const LoanItemRef = builder.objectRef<loans.LoanItem>('TreasuryLoanItem').implem
   fields: (t) => ({
     lineId: t.exposeID('lineId'),
     entryId: t.exposeID('entryId'),
-    date: t.exposeString('date'),
+    status: t.field({ type: EntryStatusEnum, description: 'Line of an actual entry, or of an occurrence of a forecast still expected.', resolve: (row) => row.status }),
+    date: t.exposeString('date', { description: 'Own day of the line, or of its entry (actual); day of the occurrence (forecast, overdue ones included).' }),
     label: t.exposeString('label'),
-    amount: t.exposeFloat('amount', { description: 'Negative: money out (lent, or a debt repaid).' }),
+    amount: t.exposeFloat('amount', { description: 'Negative: money out (lent, or a debt repaid). Of a forecast: what is still expected of the line.' }),
   }),
 });
 
@@ -234,11 +241,23 @@ const RelationLoansRef = builder.objectRef<loans.RelationLoans>('TreasuryRelatio
   description: 'Loans with a relation, both ways.',
   fields: (t) => ({
     relationId: t.exposeID('relationId'),
-    balance: t.exposeFloat('balance', { description: 'What the relation owes (positive) or is owed (negative).' }),
-    out: t.exposeFloat('out', { description: 'Money out to them: lent, or debts repaid.' }),
-    in: t.exposeFloat('in', { description: 'Money in from them: borrowed, or loans repaid back.' }),
+    balance: t.exposeFloat('balance', { description: 'What the relation owes (positive) or is owed (negative), of the actual lines.' }),
+    forecastBalance: t.exposeFloat('forecastBalance', { description: 'The same, of the forecast lines still expected.' }),
+    totalBalance: t.exposeFloat('totalBalance', { description: 'Actual and forecast together.' }),
+    out: t.exposeFloat('out', { description: 'Money out to them (lent, or debts repaid), actual and forecast.' }),
+    in: t.exposeFloat('in', { description: 'Money in from them (borrowed, or loans repaid back), actual and forecast.' }),
     items: t.field({ type: [LoanItemRef], resolve: (row) => row.items }),
   }),
+});
+
+const PointedOccurrenceInput = builder.inputType('TreasuryPointedOccurrenceInput', {
+  description: 'An occurrence of a repeated forecast: the forecast and the day of its rule.',
+  fields: (t) => ({ entryId: t.id({ required: true }), day: t.field({ type: 'Date', required: true }) }),
+});
+
+const PointedLineOccurrenceInput = builder.inputType('TreasuryPointedLineOccurrenceInput', {
+  description: 'The part of a line of a repeated forecast in one of its occurrences: the line and the day of the rule.',
+  fields: (t) => ({ lineId: t.id({ required: true }), day: t.field({ type: 'Date', required: true }) }),
 });
 
 const StatementRowInput = builder.inputType('TreasuryStatementRowInput', {
@@ -495,7 +514,13 @@ builder.prismaObject('TreasuryEntry', {
     valueDate: t.expose('valueDate', { type: 'Date' }),
     label: t.exposeString('label'),
     amount: t.float({ resolve: (entry) => fromDecimal(entry.amount) }),
-    pointed: t.exposeBoolean('pointed', { description: 'Actual entry: ticked off against the statement of its account (its lines apart).' }),
+    pointed: t.exposeBoolean('pointed', { description: 'Actual entry or simple forecast: ticked off against the statement of its account (its lines apart).' }),
+    pointedOccurrences: t.field({
+      type: ['Date'],
+      description: 'Repeated forecast: days of the rule of its occurrences ticked off against the statement of its account, each on its own.',
+      select: { pointedOccurrences: { select: { day: true }, orderBy: { day: 'asc' } } },
+      resolve: (entry) => entry.pointedOccurrences.map((row) => row.day),
+    }),
     categoryIds: t.idList(relationIds('categories', { description: 'Its categories, a set (a split entry has them on its lines).', key: 'categoryId' })),
     contextId: t.exposeID('contextId', { nullable: true, description: 'Its context; none: everyday spending (a split entry has its contexts on its lines).' }),
     methodId: t.exposeID('methodId', { nullable: true }),
@@ -1075,8 +1100,9 @@ builder.queryFields((t) => ({
   }),
   treasuryLoans: t.field({
     type: [RelationLoansRef],
-    description: 'Loans with the relations, both ways (actual lines marked as loans).',
-    resolve: () => loans.relationLoans(),
+    description: 'Loans with the relations, both ways: lines marked as loans of the actual entries, and of the forecasts (archived ones included; of the open accounts) for each occurrence still expected until `until`, overdue ones included, from today in Paris.',
+    args: { until: t.arg({ type: 'Date', required: true, description: 'Last day of the forecast occurrences (that of the forecast).' }) },
+    resolve: (_root, args) => loans.relationLoans(parisToday(), args.until),
   }),
   treasuryContexts: t.prismaField({
     type: ['TreasuryContext'],
@@ -1453,13 +1479,17 @@ builder.mutationFields((t) => ({
   }),
   pointTreasuryItems: t.prismaField({
     type: ['TreasuryEntry'],
-    description: 'Points entries and lines of actual entries (ticked off against a statement), or no longer; gives the entries changed (those of the lines too).',
+    description:
+      'Points entries and lines (ticked off against a statement), or no longer, all or nothing: an actual entry or a simple forecast by its id, a repeated forecast occurrence by occurrence; gives the entries changed (those of the lines and occurrences too).',
     args: {
-      entryIds: t.arg.idList({ description: 'Entries (actual ones).' }),
-      lineIds: t.arg.idList({ description: 'Lines of actual entries.' }),
+      entryIds: t.arg.idList({ description: 'Actual entries and simple forecasts.' }),
+      lineIds: t.arg.idList({ description: 'Lines of actual entries and of simple forecasts.' }),
+      occurrences: t.arg({ type: [PointedOccurrenceInput], description: 'Occurrences of repeated forecasts.' }),
+      lineOccurrences: t.arg({ type: [PointedLineOccurrenceInput], description: 'Parts of lines of repeated forecasts in their occurrences.' }),
       pointed: t.arg.boolean({ required: true }),
     },
-    resolve: (query, _root, { entryIds, lineIds, pointed }) => reloadedAll(prisma.treasuryEntry, query, pointing.setPointed({ entryIds: entryIds ?? [], lineIds: lineIds ?? [], pointed })),
+    resolve: (query, _root, { entryIds, lineIds, occurrences, lineOccurrences, pointed }) =>
+      reloadedAll(prisma.treasuryEntry, query, pointing.setPointed({ entryIds: entryIds ?? [], lineIds: lineIds ?? [], occurrences: occurrences ?? [], lineOccurrences: lineOccurrences ?? [], pointed })),
   }),
   deleteTreasuryEntry: t.boolean({
     args: { id: t.arg.id({ required: true }) },

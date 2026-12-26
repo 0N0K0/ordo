@@ -143,6 +143,8 @@ model Workspace {
   treasuryLineEntryLinks                TreasuryLineEntryLink[]
   treasuryEntryProjectResources         TreasuryEntryProjectResource[]
   treasuryLineProjectResources          TreasuryLineProjectResource[]
+  treasuryPointedOccurrences            TreasuryPointedOccurrence[]
+  treasuryPointedLineOccurrences        TreasuryPointedLineOccurrence[]
   shoppingStores                        ShoppingStore[]
   shoppingStorages                      ShoppingStorage[]
   shoppingUnits                         ShoppingUnit[]
@@ -2985,9 +2987,12 @@ model TreasuryEntryLine {
   loan                                     Boolean                       @default(false)
   /// Own day of the line (a purchase paid by a deferred debit card): budgets and charts count it on that day.
   date                                     DateTime?                     @db.Date
-  /// Line of an actual entry only: ticked off against a statement (the purchase on the statement of a deferred debit
-  /// card), on its own: the pointing of its entry is another one. Its amount or its day changed, it is no longer.
+  /// Line of an actual entry or of a simple forecast: ticked off against a statement (the purchase on the statement of a
+  /// deferred debit card), on its own: the pointing of its entry is another one. Its amount or its day changed, it is no
+  /// longer. A line of a repeated forecast is pointed occurrence by occurrence (`pointedOccurrences`).
   pointed                                  Boolean                       @default(false)
+  /// Line of a repeated forecast only: its part of the occurrences ticked off against a statement, each on its own.
+  pointedOccurrences                       TreasuryPointedLineOccurrence[]
   /// Its categories, a set (none: no category).
   categories                               TreasuryLineCategory[]        @relation("TreasuryLineCategories")
   contextId                                String?
@@ -3318,9 +3323,12 @@ model TreasuryEntry {
   realizations                                 TreasuryEntry[]                @relation("TreasuryRealizations")
   /// Forecast only: the lines of actual entries realizing its occurrences (as `realizations`).
   lineRealizations                             TreasuryEntryLine[]            @relation("TreasuryLineRealizations")
-  /// Actual entry only (a database check): ticked off against the statement of its account, on its own (its lines are
-  /// ticked off apart). Its amount, its day or its account changed, it is no longer.
+  /// An actual entry or a simple forecast (a database check: never a repeated forecast, pointed occurrence by occurrence
+  /// in `pointedOccurrences`): ticked off against the statement of its account, on its own (its lines are ticked off
+  /// apart). Its amount, its day or its account changed, it is no longer.
   pointed                                      Boolean                        @default(false)
+  /// Repeated forecast only: its occurrences ticked off against the statement of its account, each on its own.
+  pointedOccurrences                           TreasuryPointedOccurrence[]
   /// Archived: hidden by default and read only until restored.
   archivedAt                                   DateTime?
   createdAt                                    DateTime                       @default(now())
@@ -5199,5 +5207,37 @@ model TaskBeneficiaryRelation {
 
   @@id([taskId, relationId])
   @@index([relationId])
+  @@index([workspaceId])
+}
+
+/// An occurrence of a repeated forecast ticked off against the statement of its account: the forecast and the day of
+/// its rule that identifies the occurrence. Its account, or the amount of that occurrence changed, or the day no longer
+/// an occurrence, it is no longer.
+model TreasuryPointedOccurrence {
+  entryId     String
+  entry       TreasuryEntry @relation(fields: [entryId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Day of the rule of the occurrence.
+  day         DateTime      @db.Date
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String        @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([entryId, day])
+  @@index([workspaceId])
+}
+
+/// The part of a line of a repeated forecast in one of its occurrences, ticked off against a statement: the line and the
+/// day of the rule of the occurrence. Its amount in that occurrence changed, or the day no longer an occurrence, it is
+/// no longer.
+model TreasuryPointedLineOccurrence {
+  lineId      String
+  line        TreasuryEntryLine @relation(fields: [lineId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Day of the rule of the occurrence.
+  day         DateTime          @db.Date
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([lineId, day])
   @@index([workspaceId])
 }

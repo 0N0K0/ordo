@@ -8,8 +8,8 @@ export const DIRECTION_LABELS: Record<TreasuryDirection, string> = { IN: 'Entré
 // eslint-disable-next-line no-restricted-syntax -- the labels themselves.
 export const DIRECTION_PLURALS: Record<TreasuryDirection, string> = { IN: 'Entrées', OUT: 'Sorties' };
 
-/** Names of the money in and the money out of a sum of signed amounts (its parts in the exports). */
-export const IN_OUT_NAMES: InOutNames = { incoming: DIRECTION_PLURALS.IN, outgoing: DIRECTION_PLURALS.OUT };
+/** Names of the money in, the money out and their balance of a sum of signed amounts (its parts in the exports). */
+export const IN_OUT_NAMES: InOutNames = { incoming: DIRECTION_PLURALS.IN, outgoing: DIRECTION_PLURALS.OUT, net: 'Solde' };
 
 /** Color of each direction of money (badges, amounts). */
 export const DIRECTION_COLORS: Record<TreasuryDirection, string> = { IN: 'green', OUT: 'orange' };

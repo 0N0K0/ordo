@@ -344,7 +344,8 @@ type ForecastLineRead = ReadLine & Pick<MovedEntry['lines'][number], 'links' | '
 
 /**
  * A line of a forecast as realized (`lineSource`): without its own day (that of an occurrence is the one realized),
- * realizing nothing yet; its links when they go with it (a simple forecast: its line leaves it), else none.
+ * realizing nothing yet, not pointed (its pointing given by the caller when kept, `keepsPointing`); its links when
+ * they go with it (a simple forecast: its line leaves it), else none.
  * @param {ForecastLineRead} line Line read with its categories, documents and links.
  * @param {boolean} withLinks Its links go with it.
  * @returns {SourceLine} Source line.
@@ -743,7 +744,7 @@ export function realizedSource(forecast: ForecastSource, actual: { date: string;
     linkedEntryIds: linkedBothWays(forecast),
     linkedLineIds: linkingLineIds(forecast),
     realized: null,
-    // A forecast is never pointed: what realizes it is not either.
+    // Pointed by the caller when it keeps the pointing of what it realizes (`keepsPointing`).
     pointed: false,
     lines: forecast.lines.map((line) => forecastLineSource(line, true)),
   };
