@@ -113,42 +113,6 @@ Aucune facture n’est émise automatiquement. Une récurrente dont la prochaine
 1. **« Ma journée »** : les récurrentes à émettre (`toIssue`) y figurent, chacune avec sa date et « Émettre ».
 2. **Une alarme** : un rappel le jour de la date d’émission, avec les sonneries des autres rappels (dans l’app et hors de l’app).
 
-## Brouillons
-
-### Besoin
-
-Préparer un élément sans qu’il compte encore : une routine en cours de réflexion, une liste d’achats pas encore prête, une prévision de trésorerie à confirmer. Exemple : une routine « Préparer le bilan » en brouillon ne s’affiche ni dans l’agenda ni dans « Ma journée », et ne sonne aucun rappel, tant qu’elle n’est pas « Active ».
-
-### Ce qui existe
-
-Seuls les documents comptables (devis, factures : un document sans numéro est un « Brouillon ») et les mails ont un brouillon. L’archivage est la notion commune la plus proche : un état de l’élément, posé sur tous les domaines par la même mutation, que ses sous-éléments suivent. Voir [Archivage](business-rules/cross-cutting/archiving.md).
-
-### Ce qu’il faut changer
-
-1. **Un état « Brouillon »** sur les tâches, routines, prévisions et budgets de trésorerie, factures récurrentes, listes d’achats et listes. Les évènements, alarmes, projets, tableaux de bord, réglages (catégories, types, créneaux), personnes, clients, temps passés et mouvements réels de trésorerie n’en ont pas.
-2. **Un brouillon ne compte nulle part** : ni agenda, ni « Ma journée », ni « Faisable maintenant », ni rappels, ni prévisionnel, ni comptes, ni automatisations. Il s’affiche dans sa liste avec un badge « Brouillon », filtrable.
-3. **Les mêmes règles qu’un élément actif** : un brouillon est vérifié comme lui à chaque enregistrement (champs obligatoires compris).
-4. **À l’écran** : un bouton d’état « Brouillon » / « Actif » dans l’en-tête du panneau, une seule brique partout ; « Nouveau » crée l’élément actif, « Nouveau brouillon » le crée en brouillon.
-5. **Sous-éléments** : une tâche ou une routine en brouillon met ses sous-tâches et sous-routines en brouillon, comme l’archivage.
-6. **GitHub** : une tâche en brouillon est un brouillon du tableau GitHub (Projects), sans issue ; passée « Active », elle devient une issue. Le reflet reste exact.
-7. **Base** : une colonne par table concernée, migration en ajout seul, compatible PostgreSQL 9.6, lancée à la main après une requête de contrôle.
-
-## Import CSV de tâches dans l’interface
-
-### Besoin
-
-Importer dans un projet les tâches d’un tableau CSV depuis l’interface : dépôt du fichier, correspondance des colonnes, aperçu, rapport.
-
-### Ce qui existe
-
-La commande `npm run tasks:import` importe un tableau aux colonnes fixes dans un projet sans tâche, avec simulation et rapport ; la lecture et les vérifications sont dans le code partagé (`readTaskImport`), utilisables par le web. Voir [Règles : tâches](business-rules/activities/tasks.md#import-dun-tableau-de-tâches). L’import d’un relevé de trésorerie fait déjà dépôt, correspondance des colonnes et aperçu (`StatementImport`).
-
-### Ce qu’il faut changer
-
-1. Une mutation GraphQL autour de `importTasks`, la simulation (`checkTaskImport`) en lecture.
-2. Les colonnes choisies à l’écran au lieu des en-têtes fixes (`TASK_IMPORT_COLUMNS`), comme celles d’un relevé.
-3. L’aperçu et le rapport dans le panneau latéral, les refus ligne par ligne.
-
 ## Import d’un relevé : réaliser une prévision dans la répartition d’un mouvement
 
 ### Besoin
