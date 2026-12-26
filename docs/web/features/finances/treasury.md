@@ -431,7 +431,7 @@ Pied de départ des nouvelles vues (option `startFooter` de `useDataView`, voir 
 | ------------------- | --------------------------------------------------------------------------------- |
 | `DIRECTION_LABELS`  | « Entrée » / « Sortie ».                                                          |
 | `DIRECTION_PLURALS` | « Entrées » / « Sorties » ; utilisé aussi par les tableaux de bord. |
-| `IN_OUT_NAMES` | Noms des entrées et des sorties d’une « Somme » de montants signés (`InOutNames`), ses parties dans les exports. Utilisé par `forecastColumns`, `entryColumns`, `lineColumns`. |
+| `IN_OUT_NAMES` | Noms des entrées, des sorties et du solde (« Solde ») d’une « Somme » de montants signés (`InOutNames`), ses parties dans les exports. Utilisé par `forecastColumns`, `entryColumns`, `lineColumns`. |
 | `DIRECTION_COLORS`  | Vert pour une entrée, orange pour une sortie.                                     |
 | `DIRECTION_OPTIONS` | Choix d’un contrôle segmenté (formulaire de mouvement).                           |
 | `signedAmount(typed, direction)` | Montant saisi relativement à un sens (l’autre montant d’une occurrence « modifiée »), gardé signé par lui, comme l’API le lit (`null` : aucun). Utilisé par `openForecastExceptions`. Testé par `apps/web/test/forecast-exception-amounts.test.ts`. |
@@ -450,7 +450,7 @@ Colonnes des tableaux de la trésorerie, lues par leur tableau et par `TreasuryC
 | `entryTableColumns(env, comments)` | `entryColumns` et les commentaires des mouvements. `EntriesPanel`. |
 | `LineRow` | Ligne de la répartition : rang, valeurs, montant signé, pièces, pointage enregistré (`pointed`, `pointedLine` ; null : ligne non enregistrée, ou d’une prévision répétée hors d’une occurrence). |
 | `whomKey(line)` | Clé du bénéficiaire (`m:`, `r:` ou « Moi », `ME_KEY`). |
-| `lineColumns(env)` | Colonnes de la répartition : « Libellé », « Bénéficiaire », « Catégories » (`categoriesColumn`), « Contexte », « Unité », « Valeur », « Montant » (sa « Somme » : entrées puis sorties, `inOutSum`), « Pointé » (`pointedColumn` ; vide quand `pointed` est null), « Prêt », « Date », « Tiers » (filtre à choix, groupable), « Lien » (masquée par défaut), « Projet », « Pièces justificatives », « Relative à un autre mouvement ». `LineRow` porte aussi l’occurrence réalisée de la ligne enregistrée (`realized`). `EntryLinesTable`. |
+| `lineColumns(env)` | Colonnes de la répartition : « Libellé », « Bénéficiaire », « Catégories » (`categoriesColumn`), « Contexte », « Unité », « Valeur », « Montant » (sa « Somme » : entrées, sorties et solde, `inOutSum`), « Pointé » (`pointedColumn` ; vide quand `pointed` est null), « Prêt », « Date », « Tiers » (filtre à choix, groupable), « Lien » (masquée par défaut), « Projet », « Pièces justificatives », « Relative à un autre mouvement ». `LineRow` porte aussi l’occurrence réalisée de la ligne enregistrée (`realized`). `EntryLinesTable`. |
 | `LOAN_STATES` | États de « Prêt » (colonne et bouton d'état) : « Avancé » / « Définitif », triangle orange / coche verte, « Marquer comme prêt (avancé) » / « Marquer comme définitif ». Utilisé par `EntryLinesTable`. |
 | `LoanRow` | Ligne des prêts : relation ou ligne de prêt. |
 | `loanColumns(words)` | Colonnes « Relation / ligne » (ou « Proche / ligne »), « Solde réel », « Solde prévu », « Solde total » (interne `loanBalanceColumn`), « Sorti vers elle », « Reçu d’elle », « État » (`entryStatusColumn`), « Date », « Montant ». `LoansPanel`, `TreasuryColumnDefaults`. |
