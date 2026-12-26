@@ -6,8 +6,6 @@
 
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version). _Gardé jusqu’à la réécriture de la bibliothèque._
 
-- **Simulation de l'import de tâches, dates héritées d'une parente qui change de jalon :** une tâche du premier niveau placée sous une parente montre, dans la simulation, l'« Ouverture » et l'« Échéance » que la parente suit avant l'import ; si le tableau change aussi le jalon de la parente (colonne `Phase`), dont elle tire ces dates, l'import écrit l'héritage et la tâche suit alors les dates du nouveau jalon, différentes de celles montrées (`adoptedChanges`, `apps/api/src/services/tasks/task-import.ts`). Voir [Import d'un tableau de tâches](business-rules/activities/tasks.md#le-tableau-gagne).
-
 ## Formulaires de données hors de la disposition commune
 
 Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu principal, côté en groupes titrés), voir [Application web](web/app.md#formulaires-et-modales). Aujourd'hui la suivent tous les formulaires de données de l'application, sauf la bibliothèque ; les formulaires qui n'ont pas à la suivre sont dits dans [Panneaux](web/components/panels.md#detaillayouttsx). Ne la suit pas encore :

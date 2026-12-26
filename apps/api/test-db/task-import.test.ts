@@ -11,6 +11,8 @@ import { projectFactory, taskFactory } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
 import { setDraft } from '../src/services/workspaces/drafts';
 import { createContributor } from '../src/services/people/contributors';
+import { createMilestone } from '../src/services/tasks/milestones';
+import { effectiveTasks } from '../src/services/tasks/task-inheritance';
 
 // Import of a table of tasks into a project that may hold tasks (`docs/business-rules/activities/tasks.md#import-dun-tableau-de-tâches`):
 // each row goes to a task of the project (by its « ID d'import », else by its label and parent, else chosen by hand)
@@ -334,6 +336,49 @@ describe('import into a project with tasks: inheritance and GitHub', () => {
       const under = await checkTaskImport(csv('1;;;;Haut;;;;;', '2;;;;Milieu;;;;;', '3;;;;Bas;;;;;', '5;1;;;Nouvelle;;;;;', '4;5;;;Autre;;;;;'), project.id, [{ key: '5', taskId: null }]);
       expect(under.rows[3].match).toBe('NEW');
       expect(under.rows[4].changes).toEqual([{ field: 'parent', before: null, after: 'Nouvelle' }, ...inherited]);
+    });
+  });
+
+  it('shows the dates a task placed under a parent inherits once the table has changed the milestone of that parent', async () => {
+    await run(async () => {
+      const project = await projectFactory.create();
+      await createMilestone({ projectId: project.id, label: 'J1', dueDate: '2027-02-01' });
+      await createMilestone({ projectId: project.id, label: 'J2', dueDate: '2027-05-01' });
+      await importTasks(csv('1;;J1;;Socle;;;;;', '2;;;;Seule;;;;;'), project.id, [], { emptyProject: true });
+      // « Socle » goes from J1 to J2: « Seule », placed under it, follows the dates of J2 (opening: the due day of J1, before it).
+      const table = csv('1;;J2;;Socle;;;;;', '2;1;;;Seule;;;;;');
+      const check = await checkTaskImport(table, project.id);
+      expect(check.errors).toEqual([]);
+      expect(check.rows[1].changes).toEqual([
+        { field: 'parent', before: null, after: 'Socle' },
+        { field: 'minDate', before: null, after: '2027-02-01', inherited: true },
+        { field: 'deadline', before: null, after: '2027-05-01', inherited: true },
+      ]);
+      expect((await importTasks(table, project.id)).imported).toBe(true);
+      const alone = (await tasksOf(project.id)).get('Seule')!;
+      expect((await effectiveTasks([alone.id])).get(alone.id)).toMatchObject({ minDate: '2027-02-01', deadline: '2027-05-01' });
+    });
+  });
+
+  it('shows the dates a task placed at the end of a chain inherits once the table has moved and changed the parents above it', async () => {
+    await run(async () => {
+      const project = await projectFactory.create();
+      await createMilestone({ projectId: project.id, label: 'J1', dueDate: '2027-02-01' });
+      await createMilestone({ projectId: project.id, label: 'J2', dueDate: '2027-05-01' });
+      await importTasks(csv('1;;J1;;Haut;;;;;', '4;;J1;;Autre;;;;;', '2;4;J1;;Milieu;;;;;', '3;;;;Bas;;;;;'), project.id, [], { emptyProject: true });
+      // « Haut » goes to J2, « Milieu » moves from « Autre » (J1) to « Haut », inheriting its milestone; « Bas » goes under « Milieu ».
+      const table = csv('1;;J2;;Haut;;;;;', '4;;J1;;Autre;;;;;', '2;1;J2;;Milieu;;;;;', '3;2;J2;;Bas;;;;;');
+      const check = await checkTaskImport(table, project.id);
+      expect(check.errors).toEqual([]);
+      expect(check.rows[3].changes).toEqual([
+        { field: 'milestone', before: null, after: 'J2' },
+        { field: 'parent', before: null, after: 'Milieu' },
+        { field: 'minDate', before: null, after: '2027-02-01', inherited: true },
+        { field: 'deadline', before: null, after: '2027-05-01', inherited: true },
+      ]);
+      expect((await importTasks(table, project.id)).imported).toBe(true);
+      const low = (await tasksOf(project.id)).get('Bas')!;
+      expect((await effectiveTasks([low.id])).get(low.id)).toMatchObject({ minDate: '2027-02-01', deadline: '2027-05-01' });
     });
   });
 
