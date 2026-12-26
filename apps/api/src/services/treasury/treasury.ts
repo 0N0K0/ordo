@@ -6,6 +6,7 @@ import {
   fitName,
   formatDay,
   formatOptionalDay,
+  POINTED_DRAFT_MESSAGE,
   isInvoiceLate,
   payableOn,
   exceptionKey,
@@ -1853,15 +1854,27 @@ function refuseActualDraft(status: string, field?: string): void {
   if (status !== 'FORECAST') throw field ? fieldError(field, FORECAST_DRAFT_MESSAGE) : clientError('BAD_USER_INPUT', FORECAST_DRAFT_MESSAGE);
 }
 
+/** What tells whether an entry is pointed: itself, one of its occurrences, one of its lines or of their parts in its occurrences. */
+const ANY_POINTING = {
+  pointed: true,
+  pointedOccurrences: { select: { day: true }, take: 1 },
+  lines: { where: { OR: [{ pointed: true }, { pointedOccurrences: { some: {} } }] }, select: { id: true }, take: 1 },
+} satisfies Prisma.TreasuryEntrySelect;
+
 /**
- * Refuses entries made drafts when one is an actual entry (`setDraft`).
+ * Refuses entries made drafts when one is an actual entry (`FORECAST_DRAFT_MESSAGE`), or a forecast pointed: itself,
+ * one of its occurrences or lines, or the part of a line in an occurrence (`POINTED_DRAFT_MESSAGE`: a draft counts
+ * nowhere, a statement neither) (`setDraft`).
  * @param {string[]} ids Entries changing state.
  * @param {boolean} draft Made drafts (else active: nothing checked).
  * @returns {Promise<void>}
  */
 export async function assertEntriesDraftable(ids: string[], draft: boolean): Promise<void> {
   if (!draft) return;
-  for (const entry of await prisma.treasuryEntry.findMany({ where: { id: { in: ids } }, select: { status: true } })) refuseActualDraft(entry.status);
+  for (const entry of await prisma.treasuryEntry.findMany({ where: { id: { in: ids } }, select: { status: true, ...ANY_POINTING } })) {
+    refuseActualDraft(entry.status);
+    if (entry.pointed || entry.pointedOccurrences.length || entry.lines.length) throw clientError('BAD_USER_INPUT', POINTED_DRAFT_MESSAGE);
+  }
 }
 
 /** Writes of the draft state of the forecasts and budgets of the treasury. */

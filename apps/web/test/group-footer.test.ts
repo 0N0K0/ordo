@@ -254,6 +254,17 @@ describe('treasury: money in, money out and their balance in the footers, no lon
     expect(columnTotal(amount, [row(-100, 'expense', 0), row(100, 'refund', 1), row(250, null, 2)], 'sum').parts).toEqual([signedText(250), fmt.money(0), signedText(250)]);
   });
 
+  it('the forecast: a draft counts in none of the three lines, nor in its average', () => {
+    const amount = amountOf(forecastColumns(() => undefined, ENV));
+    const row = (amount: number, draft: boolean, index: number): ForecastRow => ({
+      item: { amount, entryId: `e${index}`, draft, date: '2026-12-10', kind: 'FORECAST', parts: [{ amount, contextId: null }] } as unknown as ProjectionItem,
+      index,
+    });
+    const rows = [row(300, false, 0), row(-100, false, 1), row(-500, true, 2), row(900, true, 3)];
+    expect(columnTotal(amount, rows, 'sum').parts).toEqual([signedText(300), signedText(-100), signedText(200)]);
+    expect(columnTotal(amount, rows, 'avg').text).toBe(signedText(100));
+  });
+
   it('the lines of a split: money in over money out over their balance', () => {
     const amount = amountOf(lineColumns(ENV));
     const rows = [{ amount: 60 }, { amount: -100 }, { amount: -5 }] as LineRow[];

@@ -37,3 +37,9 @@ export const ISSUE_DUE_FIRST = 'Émettez ou annulez d’abord les factures à é
 
 /** Message refusing to pay a shopping list or an order with a forecast that is a draft. */
 export const DRAFT_FORECAST_PAID_MESSAGE = 'Prévision en brouillon : rendez-la active pour y rattacher un achat.';
+
+/** Message refusing to point a forecast that is a draft (or one of its occurrences or lines). */
+export const DRAFT_POINTED_MESSAGE = 'Prévision en brouillon : rendez-la active pour la pointer.';
+
+/** Message refusing to make a draft of a forecast pointed (itself, one of its occurrences or lines). */
+export const POINTED_DRAFT_MESSAGE = 'Prévision pointée : dépointez-la (et ses occurrences et lignes) pour la mettre en brouillon.';

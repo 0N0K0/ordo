@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DRAFT_LIST_MESSAGE, DRAFT_SHOPPING_LIST_MESSAGE, SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, DRAFT_LIST_MESSAGE, DRAFT_POINTED_MESSAGE, DRAFT_SHOPPING_LIST_MESSAGE, POINTED_DRAFT_MESSAGE, ruleApart, SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { setDraft } from '../src/services/workspaces/drafts';
 import { createAccount, DRAFT_REALIZED_MESSAGE, realizeForecast, treasuryProjection } from '../src/services/treasury/treasury';
 import { DRAFT_MOVED_MESSAGE, groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { importStatement } from '../src/services/treasury/treasury-import';
+import { relationLoans } from '../src/services/treasury/treasury-loans';
+import { setPointed } from '../src/services/treasury/treasury-pointing';
+import { draftRefusal, setDraft } from '../src/services/workspaces/drafts';
 import { budgetChart, budgetReport, createBudget } from '../src/services/treasury/treasury-budgets';
 import { createCategory } from '../src/services/categories/categories';
 import { createDocument, defaultFields } from '../src/services/accounting/accounting-documents';
@@ -103,6 +105,49 @@ describe('une prévision en brouillon', () => {
       ];
       expect(await refusal(() => importStatement({ accountId, mapping: null, rows }))).toBe(DRAFT_REALIZED_MESSAGE);
       expect(await prisma.treasuryEntry.count({ where: { status: 'ACTUAL' } })).toBe(1);
+    });
+  });
+});
+
+describe('une prévision en brouillon, prêts et pointage', () => {
+  it('counts in no loan with a relation', async () => {
+    await inWorkspace(async () => {
+      const relation = await prisma.treasuryRelation.create({ data: { name: 'Léa' } });
+      const loanLine = (value: number) => [{ label: 'Prêt', mode: 'AMOUNT' as const, value, memberId: null, categoryIds: [], contextId: null, loan: true, relationId: relation.id }];
+      await forecastOf(-200, false, { lines: loanLine(-200) });
+      const draft = await forecastOf(-500, true, { lines: loanLine(-500) });
+      const [loans] = await relationLoans('2026-11-02', '2026-12-31');
+      expect(loans).toMatchObject({ relationId: relation.id, forecastBalance: 200, totalBalance: 200, out: 200 });
+      expect(loans.items.map((item) => item.entryId)).not.toContain(draft.forecastId);
+    });
+  });
+
+  it('is not pointed, nor an occurrence or a line of it; unpointed, it may be', async () => {
+    await inWorkspace(async () => {
+      const simple = await forecastOf(-500, true, { lines: [{ label: 'Part', mode: 'AMOUNT', value: -100, memberId: null, categoryIds: [], contextId: null }] });
+      const [line] = await prisma.treasuryEntryLine.findMany({ where: { entryId: simple.forecastId } });
+      const repeated = await forecastOf(-50, true, { recurrence: ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' }).recurrence });
+      expect(await refusal(() => setPointed({ entryIds: [simple.forecastId], pointed: true }))).toBe(DRAFT_POINTED_MESSAGE);
+      expect(await refusal(() => setPointed({ lineIds: [line.id], pointed: true }))).toBe(DRAFT_POINTED_MESSAGE);
+      expect(await refusal(() => setPointed({ occurrences: [{ entryId: repeated.forecastId, day: '2026-12-10' }], pointed: true }))).toBe(DRAFT_POINTED_MESSAGE);
+      expect(await prisma.treasuryPointedOccurrence.count()).toBe(0);
+      expect(await refusal(() => setPointed({ entryIds: [simple.forecastId], pointed: false }))).toBeNull();
+    });
+  });
+
+  it('a forecast pointed (itself, an occurrence, a line) is not made a draft, the refusal foreseen', async () => {
+    await inWorkspace(async () => {
+      const simple = await forecastOf(-500, false);
+      await setPointed({ entryIds: [simple.forecastId], pointed: true });
+      expect(await refusal(() => setDraft('TREASURY_ENTRY', [simple.forecastId], true))).toBe(POINTED_DRAFT_MESSAGE);
+      expect(await draftRefusal('TREASURY_ENTRY', await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: simple.forecastId } }))).toBe(POINTED_DRAFT_MESSAGE);
+      const repeated = await forecastOf(-50, false, { recurrence: ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' }).recurrence });
+      await setPointed({ occurrences: [{ entryId: repeated.forecastId, day: '2026-12-10' }], pointed: true });
+      expect(await refusal(() => setDraft('TREASURY_ENTRY', [repeated.forecastId], true))).toBe(POINTED_DRAFT_MESSAGE);
+      // Unpointed: made a draft.
+      await setPointed({ entryIds: [simple.forecastId], pointed: false });
+      expect(await refusal(() => setDraft('TREASURY_ENTRY', [simple.forecastId], true))).toBeNull();
+      expect((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: repeated.forecastId } })).draft).toBe(false);
     });
   });
 });

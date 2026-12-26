@@ -111,6 +111,8 @@ Messages donnés par l’API et montrés par le web sur les boutons qu’il dés
 - `CONTAINED_LIST_DRAFT_MESSAGE` : une liste contenue dans une autre mise en brouillon.
 - `ISSUE_DUE_FIRST` : une facture récurrente avec des factures à émettre mise en pause, archivée ou mise en brouillon.
 - `DRAFT_FORECAST_PAID_MESSAGE` : une liste d’achats ou une commande payée avec une prévision en brouillon.
+- `DRAFT_POINTED_MESSAGE` : une prévision en brouillon (une de ses occurrences ou lignes) pointée. Montré par le bouton « Pointé » désactivé (`entryPointable`, `linePointable`, `usePointedRows`).
+- `POINTED_DRAFT_MESSAGE` : une prévision pointée (elle-même, une occurrence, une ligne) mise en brouillon. Montré par `DraftButton` (refus prévu).
 
 ## `geo.ts` — lieux et trajets
 

@@ -3,6 +3,7 @@ import { listsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudget
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
+import { draftRefusalKey } from '../../../api/drafts';
 import { notifySuccess, notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { mergedUnpointed, NOTHING_UNPOINTED, unpointedItems, unpointedText, withPointing, type PointedItems, type Unpointed } from '../lib/pointing';
 import { cachedEntry, entryQueue, heldEntry, withLineBack, withLineFields } from './entry-cache';
@@ -732,13 +733,14 @@ interface AccountValues {
 const MOVED_ENTRY_KEYS = [accountingQueryKey, shoppingKey, commentsKey];
 
 /**
- * Pointing of entries and lines: shown at once, saved alone, touching nothing else; on an error, its items only put
- * back (their pointing changed: the opposite), another pointing saved meanwhile kept.
+ * Pointing of entries and lines: shown at once, saved alone, touching nothing else but the refusals foreseen of a
+ * change of state (a forecast pointed is not made a draft); on an error, its items only put back (their pointing
+ * changed: the opposite), another pointing saved meanwhile kept.
  * @returns {UseMutationResult<TreasuryEntry[], Error, Pointing>} Mutation state.
  */
 function usePointMutation() {
   return useInvalidatingMutation(pointItems, {
-    invalidate: [],
+    invalidate: [draftRefusalKey],
     holds: TREASURY_ENTRY_KEYS,
     optimistic: (client, pointing) => showPointing(client, pointing, pointing.pointed),
     rollback: (client, pointing) => showPointing(client, pointing, !pointing.pointed),
